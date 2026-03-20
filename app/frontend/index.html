@@ -1,0 +1,699 @@
+<!-- index.html (no styles; functionality only) -->
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Road Risk — обработка видео</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <h1>Road Risk — загрузка и обработка видео</h1>
+
+  <section id="uploadSection">
+    <h2>1) Загрузить видео</h2>
+
+    <form id="uploadForm">
+      <div>
+        <label>
+          Видео:
+          <input id="videoFile" name="file" type="file" accept="video/*" required />
+        </label>
+      </div>
+
+      <div>
+        <label>
+          Модель (weights):
+        <input id="weights" name="weights" type="text" value="weights/yolo11n_bdd_vehicle13_best.pt" />
+        </label>
+      </div>
+
+      <div>
+        <label>
+          Tracker:
+          <select id="tracker" name="tracker">
+            <option value="botsort_stable.yaml" selected>botsort_stable.yaml</option>
+            <option value="botsort.yaml">botsort.yaml</option>
+            <option value="bytetrack.yaml">bytetrack.yaml</option>
+          </select>
+        </label>
+      </div>
+
+      <div>
+        <label>
+          imgsz:
+          <input id="imgsz" name="imgsz" type="number" min="320" max="1920" step="32" value="640" />
+        </label>
+      </div>
+
+      <div>
+        <label>
+          conf:
+          <input id="conf" name="conf" type="number" min="0" max="1" step="0.01" value="0.35" />
+        </label>
+      </div>
+
+      <div>
+        <label>
+          device:
+          <select id="device" name="device">
+            <option value="cpu" selected>cpu</option>
+            <option value="cuda">cuda</option>
+          </select>
+        </label>
+      </div>
+
+      <div>
+        <label>
+          Сохранять видео с оверлеем:
+          <input id="saveVideo" name="saveVideo" type="checkbox" checked />
+        </label>
+      </div>
+
+      <div>
+        <label>
+          Вернуть клипы (top moments):
+          <input id="makeClips" name="makeClips" type="checkbox" />
+        </label>
+      </div>
+
+      <div>
+        <button id="btnUpload" type="submit">Загрузить и запустить обработку</button>
+        <button id="btnReset" type="button">Сброс</button>
+      </div>
+    </form>
+
+    <details>
+      <summary>Примечание про backend API</summary>
+      <p>
+        Этот интерфейс ожидает backend с такими эндпоинтами:
+      </p>
+      <ul>
+        <li><code>POST /api/jobs</code> — multipart/form-data: <code>file</code> + параметры; ответ: <code>{ job_id }</code></li>
+        <li><code>GET /api/jobs/{job_id}</code> — статус: <code>{ status, progress, message, started_at, finished_at, result }</code></li>
+        <li><code>GET /api/jobs/{job_id}/output/video</code> — готовое видео (mp4)</li>
+        <li><code>GET /api/jobs/{job_id}/output/events</code> — events.json</li>
+        <li><code>GET /api/jobs/{job_id}/output/summary</code> — trip_summary.json</li>
+        <li><code>GET /api/jobs/{job_id}/output/risk</code> — risk.csv или json</li>
+        <li>(опционально) <code>GET /api/jobs/{job_id}/output/clips</code> — список клипов</li>
+      </ul>
+      <p>
+        Если у тебя другие пути/формат — ниже в коде поменяй <code>API</code> и парсинг <code>result</code>.
+      </p>
+    </details>
+  </section>
+
+  <hr />
+
+  <section id="statusSection" hidden>
+    <h2>2) Статус обработки</h2>
+
+    <p>
+      Job ID: <code id="jobId">—</code>
+    </p>
+
+    <p>
+      Статус: <strong id="jobStatus">—</strong>
+    </p>
+
+    <p>
+      Прогресс: <span id="jobProgress">—</span>
+    </p>
+
+    <p>
+      Сообщение: <span id="jobMessage">—</span>
+    </p>
+
+    <div>
+      <button id="btnPollNow" type="button">Обновить статус</button>
+      <button id="btnCancelPoll" type="button">Остановить авто-обновление</button>
+    </div>
+
+    <details>
+      <summary>Сырые данные job</summary>
+      <pre id="jobRaw">—</pre>
+    </details>
+  </section>
+
+  <hr />
+
+  <section id="resultsSection" hidden>
+    <h2>3) Результаты</h2>
+
+    <h3>Видео с оверлеем</h3>
+    <p>
+      <a id="downloadVideo" href="#" download>Скачать out.mp4</a>
+      <span id="videoInfo"></span>
+    </p>
+    <video id="outVideo" controls playsinline width="720"></video>
+
+    <h3>Сводка поездки</h3>
+    <div id="summaryBlock">
+      <p>Длительность: <span id="sumDuration">—</span></p>
+      <p>Средний риск: <span id="sumMean">—</span></p>
+      <p>Максимальный риск: <span id="sumMax">—</span></p>
+      <p>Top моменты: <span id="sumTop">—</span></p>
+    </div>
+
+    <details>
+      <summary>Event counts</summary>
+      <pre id="eventCounts">—</pre>
+    </details>
+
+    <h3>События (events.json)</h3>
+    <p>
+      <a id="downloadEvents" href="#" download>Скачать events.json</a>
+    </p>
+    <table id="eventsTable" border="1">
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>type</th>
+          <th>track_id</th>
+          <th>t_start</th>
+          <th>t_end</th>
+          <th>confidence</th>
+          <th>details</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+
+    <h3>Риск по времени (risk)</h3>
+    <p>
+      <a id="downloadRisk" href="#" download>Скачать risk.csv</a>
+    </p>
+    <p>
+      Показать последние N строк:
+      <input id="riskTailN" type="number" min="10" max="2000" value="200" />
+      <button id="btnLoadRiskTail" type="button">Показать</button>
+    </p>
+    <table id="riskTable" border="1">
+      <thead>
+        <tr>
+          <th>t</th>
+          <th>risk</th>
+          <th>lead_id</th>
+          <th>R_ttc</th>
+          <th>R_close</th>
+          <th>R_density</th>
+          <th>R_cutin</th>
+          <th>n_roi</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+
+    <h3>Дополнительно</h3>
+    <details>
+      <summary>Показать “объекты в кадре” (примерная аналитика)</summary>
+      <p>
+        Тут показываем “что сайт ещё отображает”: простая аналитика по событиям/трекам.
+      </p>
+      <ul id="extraStats">
+        <li>—</li>
+      </ul>
+    </details>
+
+    <details id="clipsDetails" hidden>
+      <summary>Клипы (если backend отдал)</summary>
+      <ul id="clipsList"></ul>
+    </details>
+  </section>
+
+  <hr />
+
+  <section>
+    <h2>Логи</h2>
+    <button id="btnClearLog" type="button">Очистить</button>
+    <pre id="log"></pre>
+  </section>
+
+  <script>
+    // ====== Config ======
+    const API = {
+      createJob: "/api/jobs",
+      job: (id) => `/api/jobs/${encodeURIComponent(id)}`,
+      outVideo: (id) => `/api/jobs/${encodeURIComponent(id)}/output/video`,
+      events: (id) => `/api/jobs/${encodeURIComponent(id)}/output/events`,
+      summary: (id) => `/api/jobs/${encodeURIComponent(id)}/output/summary`,
+      risk: (id) => `/api/jobs/${encodeURIComponent(id)}/output/risk`,
+      clips: (id) => `/api/jobs/${encodeURIComponent(id)}/output/clips`,
+    };
+
+    // Poll intervals
+    const POLL_MS = 1200;
+
+    // ====== DOM ======
+    const $ = (id) => document.getElementById(id);
+
+    const uploadForm = $("uploadForm");
+    const btnReset = $("btnReset");
+
+    const statusSection = $("statusSection");
+    const jobIdEl = $("jobId");
+    const jobStatusEl = $("jobStatus");
+    const jobProgressEl = $("jobProgress");
+    const jobMessageEl = $("jobMessage");
+    const jobRawEl = $("jobRaw");
+    const btnPollNow = $("btnPollNow");
+    const btnCancelPoll = $("btnCancelPoll");
+
+    const resultsSection = $("resultsSection");
+    const outVideo = $("outVideo");
+    const downloadVideo = $("downloadVideo");
+    const downloadEvents = $("downloadEvents");
+    const downloadRisk = $("downloadRisk");
+    const videoInfo = $("videoInfo");
+
+    const sumDuration = $("sumDuration");
+    const sumMean = $("sumMean");
+    const sumMax = $("sumMax");
+    const sumTop = $("sumTop");
+    const eventCounts = $("eventCounts");
+
+    const eventsTableBody = $("eventsTable").querySelector("tbody");
+    const riskTableBody = $("riskTable").querySelector("tbody");
+    const riskTailN = $("riskTailN");
+    const btnLoadRiskTail = $("btnLoadRiskTail");
+
+    const extraStats = $("extraStats");
+    const clipsDetails = $("clipsDetails");
+    const clipsList = $("clipsList");
+
+    const logEl = $("log");
+    const btnClearLog = $("btnClearLog");
+
+    // ====== State ======
+    let currentJobId = null;
+    let pollTimer = null;
+    let lastSummary = null;
+    let lastEvents = null;
+
+    // ====== Utils ======
+    function log(msg, obj) {
+      const ts = new Date().toISOString();
+      let line = `[${ts}] ${msg}`;
+      if (obj !== undefined) {
+        try { line += "\n" + JSON.stringify(obj, null, 2); }
+        catch { line += "\n" + String(obj); }
+      }
+      logEl.textContent = (logEl.textContent ? (logEl.textContent + "\n") : "") + line + "\n";
+    }
+
+    function setHidden(el, hidden) {
+      el.hidden = !!hidden;
+    }
+
+    function fmtSec(s) {
+      if (s === null || s === undefined || Number.isNaN(s)) return "—";
+      const x = Number(s);
+      return `${x.toFixed(2)}s`;
+    }
+
+    function fmtNum(n, digits=2) {
+      if (n === null || n === undefined || Number.isNaN(n)) return "—";
+      return Number(n).toFixed(digits);
+    }
+
+    function clearTable(tbody) {
+      while (tbody.firstChild) tbody.removeChild(tbody.firstChild);
+    }
+
+    function addRow(tbody, cells) {
+      const tr = document.createElement("tr");
+      for (const c of cells) {
+        const td = document.createElement("td");
+        if (c instanceof Node) td.appendChild(c);
+        else td.textContent = String(c);
+        tr.appendChild(td);
+      }
+      tbody.appendChild(tr);
+    }
+
+    function prettyJsonCell(obj) {
+      const pre = document.createElement("pre");
+      pre.textContent = JSON.stringify(obj ?? {}, null, 2);
+      return pre;
+    }
+
+    // CSV parsing (simple, good enough for our risk.csv)
+    function parseCsv(text) {
+      const lines = text.split(/\r?\n/).filter(Boolean);
+      if (!lines.length) return { header: [], rows: [] };
+      const header = lines[0].split(",");
+      const rows = [];
+      for (let i = 1; i < lines.length; i++) {
+        const cols = lines[i].split(",");
+        const row = {};
+        for (let j = 0; j < header.length; j++) {
+          const key = header[j];
+          const val = cols[j] ?? "";
+          const num = Number(val);
+          row[key] = (val !== "" && !Number.isNaN(num)) ? num : val;
+        }
+        rows.push(row);
+      }
+      return { header, rows };
+    }
+
+    async function fetchJson(url) {
+      const r = await fetch(url, { credentials: "same-origin" });
+      if (!r.ok) throw new Error(`HTTP ${r.status} for ${url}`);
+      return await r.json();
+    }
+
+    async function fetchText(url) {
+      const r = await fetch(url, { credentials: "same-origin" });
+      if (!r.ok) throw new Error(`HTTP ${r.status} for ${url}`);
+      return await r.text();
+    }
+
+    function stopPolling() {
+      if (pollTimer) {
+        clearInterval(pollTimer);
+        pollTimer = null;
+        log("Auto-poll stopped.");
+      }
+    }
+
+    function startPolling() {
+      stopPolling();
+      pollTimer = setInterval(() => pollOnce().catch(err => log("poll error", String(err))), POLL_MS);
+      log("Auto-poll started.");
+    }
+
+    function setJobUI(job) {
+      jobIdEl.textContent = currentJobId ?? "—";
+      jobStatusEl.textContent = job?.status ?? "—";
+      jobProgressEl.textContent = job?.progress != null ? `${job.progress}%` : "—";
+      jobMessageEl.textContent = job?.message ?? "—";
+      jobRawEl.textContent = JSON.stringify(job, null, 2);
+    }
+
+    function jobIsTerminal(status) {
+      return ["done", "failed", "error", "canceled"].includes(String(status).toLowerCase());
+    }
+
+    // ====== Rendering results ======
+    function renderSummary(summary) {
+      lastSummary = summary;
+
+      sumDuration.textContent = fmtSec(summary.duration_s);
+      sumMean.textContent = fmtNum(summary.mean_risk, 2);
+      sumMax.textContent = fmtNum(summary.max_risk, 2);
+
+      const top = Array.isArray(summary.top_moments) ? summary.top_moments : [];
+      sumTop.textContent = top.length
+        ? top.map(m => `t=${fmtNum(m.t,2)} risk=${fmtNum(m.risk,1)}`).join(" | ")
+        : "—";
+
+      eventCounts.textContent = JSON.stringify(summary.event_counts ?? {}, null, 2);
+    }
+
+    function renderEvents(events) {
+      lastEvents = events;
+      clearTable(eventsTableBody);
+
+      const list = Array.isArray(events) ? events : [];
+      list.forEach((e, idx) => {
+        addRow(eventsTableBody, [
+          idx + 1,
+          e.type ?? "",
+          e.track_id ?? "",
+          fmtNum(e.t_start, 2),
+          fmtNum(e.t_end, 2),
+          fmtNum(e.confidence ?? 0, 2),
+          prettyJsonCell(e.details ?? {})
+        ]);
+      });
+
+      // Extra stats: simple aggregation
+      const byType = {};
+      const byTrack = {};
+      for (const e of list) {
+        const t = e.type ?? "UNKNOWN";
+        byType[t] = (byType[t] ?? 0) + 1;
+
+        const tid = e.track_id;
+        if (tid !== null && tid !== undefined) {
+          byTrack[tid] = (byTrack[tid] ?? 0) + 1;
+        }
+      }
+
+      extraStats.innerHTML = "";
+      const li1 = document.createElement("li");
+      li1.textContent = `Событий всего: ${list.length}`;
+      extraStats.appendChild(li1);
+
+      const li2 = document.createElement("li");
+      li2.textContent = `По типам: ${Object.entries(byType).map(([k,v]) => `${k}:${v}`).join(", ") || "—"}`;
+      extraStats.appendChild(li2);
+
+      const topTracks = Object.entries(byTrack).sort((a,b)=>b[1]-a[1]).slice(0,5);
+      const li3 = document.createElement("li");
+      li3.textContent = `Топ треки по числу событий: ${topTracks.map(([k,v])=>`ID${k}:${v}`).join(", ") || "—"}`;
+      extraStats.appendChild(li3);
+
+      // "что-нибудь ещё": вычислим самое длинное событие
+      let best = null;
+      for (const e of list) {
+        const d = (Number(e.t_end) - Number(e.t_start));
+        if (!Number.isFinite(d)) continue;
+        if (!best || d > best.d) best = { d, e };
+      }
+      const li4 = document.createElement("li");
+      li4.textContent = best
+        ? `Самое длинное событие: ${best.e.type} (ID ${best.e.track_id ?? "—"}) длительность ${best.d.toFixed(2)}s`
+        : "Самое длинное событие: —";
+      extraStats.appendChild(li4);
+    }
+
+    function renderRiskTable(csvText, tailN=200) {
+      const parsed = parseCsv(csvText);
+      const rows = parsed.rows;
+      const tail = rows.slice(Math.max(0, rows.length - tailN));
+
+      clearTable(riskTableBody);
+      for (const r of tail) {
+        addRow(riskTableBody, [
+          fmtNum(r.t, 2),
+          fmtNum(r.risk, 1),
+          r.lead_id ?? "",
+          fmtNum(r.R_ttc, 0),
+          fmtNum(r.R_close, 0),
+          fmtNum(r.R_density, 0),
+          fmtNum(r.R_cutin, 0),
+          fmtNum(r.n_roi, 0),
+        ]);
+      }
+    }
+
+    // ====== Main flow ======
+    async function createJobFromForm() {
+      const fileInput = $("videoFile");
+      if (!fileInput.files || !fileInput.files[0]) {
+        alert("Выбери видео файл.");
+        return;
+      }
+
+      const fd = new FormData();
+      fd.append("file", fileInput.files[0]);
+
+      // params
+      fd.append("weights", $("weights").value.trim() || "best.pt");
+      fd.append("tracker", $("tracker").value);
+      fd.append("imgsz", String($("imgsz").value));
+      fd.append("conf", String($("conf").value));
+      fd.append("device", $("device").value);
+      fd.append("save_video", $("saveVideo").checked ? "1" : "0");
+      fd.append("make_clips", $("makeClips").checked ? "1" : "0");
+
+      log("Uploading job...");
+      const r = await fetch(API.createJob, {
+        method: "POST",
+        body: fd,
+        credentials: "same-origin",
+      });
+      if (!r.ok) {
+        const txt = await r.text().catch(()=> "");
+        throw new Error(`Create job failed: HTTP ${r.status}\n${txt}`);
+      }
+      const data = await r.json();
+      if (!data.job_id) throw new Error("Backend did not return job_id");
+      return data.job_id;
+    }
+
+    async function pollOnce() {
+      if (!currentJobId) return;
+      const job = await fetchJson(API.job(currentJobId));
+      setJobUI(job);
+
+      if (jobIsTerminal(job.status)) {
+        stopPolling();
+        if (String(job.status).toLowerCase() === "done") {
+          await loadResults(currentJobId, job);
+        } else {
+          log("Job ended with non-success status.", job);
+          alert(`Job завершился со статусом: ${job.status}\n${job.message ?? ""}`);
+        }
+      }
+    }
+
+    async function loadResults(jobId, job) {
+      setHidden(resultsSection, false);
+
+      // Video
+      const vurl = API.outVideo(jobId);
+      outVideo.src = vurl;
+      downloadVideo.href = vurl;
+
+      // Useful: show where backend says files are
+      if (job?.result) {
+        videoInfo.textContent = job.result.note ? `(${job.result.note})` : "";
+      } else {
+        videoInfo.textContent = "";
+      }
+
+      // Summary
+      try {
+        const summary = await fetchJson(API.summary(jobId));
+        renderSummary(summary);
+      } catch (e) {
+        log("Failed to load summary", String(e));
+      }
+
+      // Events
+      try {
+        const events = await fetchJson(API.events(jobId));
+        renderEvents(events);
+        downloadEvents.href = API.events(jobId);
+      } catch (e) {
+        log("Failed to load events", String(e));
+      }
+
+      // Risk
+      try {
+        const riskText = await fetchText(API.risk(jobId));
+        renderRiskTable(riskText, Number(riskTailN.value) || 200);
+        downloadRisk.href = API.risk(jobId);
+      } catch (e) {
+        log("Failed to load risk.csv", String(e));
+      }
+
+      // Clips list (optional)
+      try {
+        const clips = await fetchJson(API.clips(jobId));
+        if (Array.isArray(clips) && clips.length) {
+          clipsDetails.hidden = false;
+          clipsList.innerHTML = "";
+          for (const c of clips) {
+            const li = document.createElement("li");
+            const a = document.createElement("a");
+            a.href = c.url ?? "#";
+            a.textContent = c.name ?? c.url ?? "clip";
+            a.target = "_blank";
+            li.appendChild(a);
+            clipsList.appendChild(li);
+          }
+        } else {
+          clipsDetails.hidden = true;
+        }
+      } catch {
+        // silently ignore if backend doesn't support it
+        clipsDetails.hidden = true;
+      }
+
+      log("Results loaded.");
+    }
+
+    function resetUI() {
+      stopPolling();
+      currentJobId = null;
+
+      uploadForm.reset();
+      setHidden(statusSection, true);
+      setHidden(resultsSection, true);
+
+      jobIdEl.textContent = "—";
+      jobStatusEl.textContent = "—";
+      jobProgressEl.textContent = "—";
+      jobMessageEl.textContent = "—";
+      jobRawEl.textContent = "—";
+
+      outVideo.removeAttribute("src");
+      downloadVideo.href = "#";
+      downloadEvents.href = "#";
+      downloadRisk.href = "#";
+
+      clearTable(eventsTableBody);
+      clearTable(riskTableBody);
+      extraStats.innerHTML = "<li>—</li>";
+      eventCounts.textContent = "—";
+      sumDuration.textContent = "—";
+      sumMean.textContent = "—";
+      sumMax.textContent = "—";
+      sumTop.textContent = "—";
+      videoInfo.textContent = "";
+
+      clipsDetails.hidden = true;
+      clipsList.innerHTML = "";
+
+      log("UI reset.");
+    }
+
+    // ====== Events ======
+    uploadForm.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      try {
+        const jobId = await createJobFromForm();
+        currentJobId = jobId;
+
+        setHidden(statusSection, false);
+        setHidden(resultsSection, true);
+
+        jobIdEl.textContent = jobId;
+        jobStatusEl.textContent = "created";
+        jobProgressEl.textContent = "0%";
+        jobMessageEl.textContent = "—";
+
+        log("Job created", { job_id: jobId });
+        startPolling();
+        await pollOnce(); // immediate
+      } catch (e) {
+        log("Upload failed", String(e));
+        alert(String(e));
+      }
+    });
+
+    btnReset.addEventListener("click", () => resetUI());
+
+    btnPollNow.addEventListener("click", () => {
+      pollOnce().catch(err => {
+        log("poll error", String(err));
+        alert(String(err));
+      });
+    });
+
+    btnCancelPoll.addEventListener("click", () => stopPolling());
+
+    btnLoadRiskTail.addEventListener("click", async () => {
+      if (!currentJobId) return;
+      try {
+        const riskText = await fetchText(API.risk(currentJobId));
+        renderRiskTable(riskText, Number(riskTailN.value) || 200);
+      } catch (e) {
+        log("Failed to reload risk", String(e));
+        alert(String(e));
+      }
+    });
+
+    btnClearLog.addEventListener("click", () => {
+      logEl.textContent = "";
+    });
+
+    // Initial state
+    resetUI();
+  </script>
+</body>
+</html>

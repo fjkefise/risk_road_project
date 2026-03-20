@@ -1,0 +1,366 @@
+/* styles.css — basic, clean layout for the provided index.html (no JS changes needed) */
+
+:root {
+  --bg: #0b0f14;
+  --panel: #121824;
+  --panel-2: #0f1520;
+  --text: #e6edf3;
+  --muted: #9fb0c0;
+  --border: #243044;
+  --accent: #6aa7ff;
+  --accent-2: #45d19c;
+  --warn: #ffcc66;
+  --error: #ff6b6b;
+
+  --radius: 12px;
+  --gap: 12px;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+  --sans: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji",
+          "Segoe UI Emoji";
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  padding: 20px;
+  font-family: var(--sans);
+  line-height: 1.45;
+  color: var(--text);
+  background: radial-gradient(1200px 800px at 20% 0%, #111b2b 0%, var(--bg) 55%) fixed;
+}
+
+h1, h2, h3 {
+  margin: 0 0 10px;
+  line-height: 1.2;
+}
+
+h1 {
+  font-size: 1.6rem;
+  letter-spacing: 0.2px;
+}
+
+h2 {
+  font-size: 1.2rem;
+  margin-top: 8px;
+}
+
+h3 {
+  font-size: 1.05rem;
+  margin-top: 12px;
+}
+
+p {
+  margin: 8px 0;
+  color: var(--muted);
+}
+
+hr {
+  border: 0;
+  border-top: 1px solid var(--border);
+  margin: 18px 0;
+}
+
+/* Sections as panels */
+section {
+  background: linear-gradient(180deg, var(--panel), var(--panel-2));
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px;
+}
+
+/* Make the page feel structured */
+#uploadSection,
+#statusSection,
+#resultsSection {
+  margin-bottom: 14px;
+}
+
+/* Forms */
+form {
+  display: grid;
+  gap: var(--gap);
+}
+
+form > div {
+  display: grid;
+  gap: 6px;
+}
+
+label {
+  display: grid;
+  gap: 6px;
+  color: var(--text);
+  font-weight: 600;
+}
+
+input[type="text"],
+input[type="number"],
+input[type="file"],
+select {
+  width: min(720px, 100%);
+  padding: 10px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: rgba(0,0,0,0.18);
+  color: var(--text);
+  outline: none;
+}
+
+input[type="file"] {
+  padding: 8px 10px;
+}
+
+input[type="text"]::placeholder,
+input[type="number"]::placeholder {
+  color: #7f8fa1;
+}
+
+input:focus,
+select:focus {
+  border-color: rgba(106, 167, 255, 0.9);
+  box-shadow: 0 0 0 3px rgba(106, 167, 255, 0.15);
+}
+
+/* Checkboxes align better */
+input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+}
+
+label > input[type="checkbox"] {
+  justify-self: start;
+}
+
+/* Buttons */
+button {
+  border: 1px solid var(--border);
+  background: rgba(106, 167, 255, 0.14);
+  color: var(--text);
+  padding: 10px 12px;
+  border-radius: 12px;
+  cursor: pointer;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+}
+
+button:hover {
+  border-color: rgba(106, 167, 255, 0.7);
+  background: rgba(106, 167, 255, 0.22);
+}
+
+button:active {
+  transform: translateY(1px);
+}
+
+#btnReset,
+#btnCancelPoll,
+#btnClearLog {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+#btnReset:hover,
+#btnCancelPoll:hover,
+#btnClearLog:hover {
+  background: rgba(255, 255, 255, 0.09);
+}
+
+#btnUpload {
+  background: rgba(69, 209, 156, 0.18);
+  border-color: rgba(69, 209, 156, 0.35);
+}
+
+#btnUpload:hover {
+  background: rgba(69, 209, 156, 0.26);
+  border-color: rgba(69, 209, 156, 0.55);
+}
+
+/* In the form, keep action buttons in one row on wide screens */
+#uploadForm > div:last-child {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+/* Links */
+a {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+a:hover {
+  text-decoration: underline;
+}
+
+/* Code / pre */
+code {
+  font-family: var(--mono);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 2px 6px;
+  border-radius: 8px;
+  color: #d6e2ee;
+}
+
+pre {
+  margin: 10px 0 0;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: rgba(0, 0, 0, 0.25);
+  overflow: auto;
+  max-height: 360px;
+  font-family: var(--mono);
+  font-size: 0.92rem;
+  color: #d7e3ee;
+}
+
+/* Details */
+details {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px 12px;
+  background: rgba(255, 255, 255, 0.03);
+  margin-top: 10px;
+}
+
+summary {
+  cursor: pointer;
+  font-weight: 800;
+  color: var(--text);
+}
+
+/* Tables */
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 10px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+thead th {
+  text-align: left;
+  font-size: 0.92rem;
+  padding: 10px 10px;
+  background: rgba(255, 255, 255, 0.06);
+  border-bottom: 1px solid var(--border);
+  color: var(--text);
+}
+
+tbody td {
+  padding: 10px 10px;
+  border-bottom: 1px solid rgba(36, 48, 68, 0.55);
+  vertical-align: top;
+  color: var(--muted);
+}
+
+tbody tr:hover td {
+  background: rgba(106, 167, 255, 0.07);
+  color: var(--text);
+}
+
+/* Narrow columns look nicer */
+#eventsTable th:nth-child(1),
+#eventsTable td:nth-child(1),
+#riskTable th:nth-child(1),
+#riskTable td:nth-child(1) {
+  width: 60px;
+  white-space: nowrap;
+}
+
+#eventsTable th:nth-child(4),
+#eventsTable td:nth-child(4),
+#eventsTable th:nth-child(5),
+#eventsTable td:nth-child(5),
+#riskTable th:nth-child(2),
+#riskTable td:nth-child(2) {
+  white-space: nowrap;
+}
+
+/* Video block */
+video {
+  display: block;
+  width: min(960px, 100%);
+  max-width: 100%;
+  margin-top: 10px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: #000;
+}
+
+/* Status emphasis */
+#jobStatus {
+  color: var(--accent-2);
+}
+
+#jobMessage {
+  color: var(--muted);
+}
+
+#jobProgress {
+  font-weight: 800;
+  color: var(--warn);
+}
+
+/* Log area */
+#log {
+  max-height: 420px;
+}
+
+/* Responsive tweaks */
+@media (max-width: 720px) {
+  body {
+    padding: 12px;
+  }
+
+  section {
+    padding: 12px;
+  }
+
+  input[type="text"],
+  input[type="number"],
+  input[type="file"],
+  select {
+    width: 100%;
+  }
+
+  thead {
+    display: none;
+  }
+
+  table, tbody, tr, td {
+    display: block;
+    width: 100%;
+  }
+
+  tbody tr {
+    border-bottom: 1px solid var(--border);
+    padding: 8px 0;
+  }
+
+  tbody td {
+    border: 0;
+    padding: 6px 10px;
+  }
+
+  tbody td::before {
+    content: attr(data-label);
+    display: block;
+    font-weight: 800;
+    color: var(--text);
+    margin-bottom: 2px;
+  }
+
+  /* Since we didn't add data-labels in HTML, keep tables readable by not forcing labels. */
+  tbody td::before { content: ""; display: none; }
+}

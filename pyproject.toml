@@ -1,0 +1,14 @@
+[project]
+name = "road-risk"
+version = "0.1.0"
+requires-python = ">=3.10"
+dependencies = [
+  "ultralytics>=8.4.0",
+  "opencv-python",
+  "fastapi",
+  "uvicorn",
+  "python-multipart",
+]
+
+[tool.setuptools]
+packages = ["road_risk"]

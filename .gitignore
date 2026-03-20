@@ -1,0 +1,6 @@
+.venv/
+runs/
+data/
+weights/*.pt
+*.mp4
+*.avi

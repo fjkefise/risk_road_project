@@ -1,0 +1,3 @@
+name: bdd10k_yolo
+path: data/bdd10k_yolo
+data_yaml: data/bdd10k_yolo/data.yaml
